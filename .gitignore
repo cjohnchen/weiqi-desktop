@@ -1,0 +1,8 @@
+node_modules/
+release/
+dist/
+dev-user-data/
+tools/electron-cache/
+tools/shots/
+tools/gen-wood/
+*.log

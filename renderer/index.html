@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <title>围棋助手 · Windows 版</title>
+  <link rel="stylesheet" href="fonts/noto-serif-sc.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- 顶部标题栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">围</span>
+        <span class="title">围棋助手</span>
+        <span class="sub">Windows 版 · 本地 KataGo / 智子云 / AI 老师</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-truenext" class="nav-btn truenext" aria-pressed="false" title="开关金色三角：标出棋谱里真正的下一手，与 AI 候选点现场对比（仅复盘中间手显示）">△ 真实下一手</button>
+        <button id="btn-autohint" class="nav-btn autohint on" aria-pressed="true" title="按钮开关：复盘翻手时自动分析当前局面并显示候选提示；关闭后翻手不再自动分析、立即清掉棋盘上的候选提示（需要时仍可手动点「局面提示」）">自动提示：开</button>
+        <button id="btn-kifu-trial" class="nav-btn trial" aria-pressed="false" title="试下：把当前显示的局面复制到棋盘上试下（不改动原棋谱/对局）：可自己下黑或白、与 AI 对弈、看提示；再点一次或点右侧面板「退出试下」回到原局面">试下</button>
+      </div>
+      <button id="btn-cloud" class="cloud-btn">未连接</button>
+    </header>
+
+    <!-- 主体：棋盘区 + 控制区 -->
+    <main class="main">
+      <section class="board-area">
+        <div class="players">
+          <div class="player" id="p-black"><span class="stone-dot black"></span><b>黑</b><span id="name-black" class="pname"></span><span id="cap-black" class="cap">提 0</span></div>
+          <div class="player" id="p-white"><span class="stone-dot white"></span><b>白</b><span id="name-white" class="pname"></span><span id="cap-white" class="cap">提 0</span></div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="board"></canvas>
+          <canvas id="heat-layer" class="heat-layer"></canvas>
+          <div id="hint-layer" class="hint-layer"></div>
+        </div>
+        <div class="heat-legend" id="heat-legend" style="display:none">
+          <span>问题手 · 点棋盘圈研究</span>
+          <i class="lg c0"></i>轻<i class="lg c1"></i>中<i class="lg c2"></i>重<i class="lg c3"></i>
+          <button id="btn-clearheat" class="link">清除</button>
+        </div>
+        <div class="statusbar">
+          <span id="turn-info">黑方行棋</span>
+          <span id="move-info">第 0 手</span>
+        </div>
+        <div class="nav-board">
+          <button id="nav-first" class="nav-btn" title="第一手">|◀</button>
+          <button id="nav-prev" class="nav-btn" title="上一手">◀</button>
+          <input id="nav-range" type="range" min="0" max="0" value="0">
+          <button id="nav-next" class="nav-btn" title="下一手">▶</button>
+          <button id="nav-last" class="nav-btn" title="最后一手">▶|</button>
+          <button id="nav-here" class="nav-btn here" title="分析当前局面，显示提示点与可选候选点">局面提示</button>
+          <button id="nav-live" class="nav-btn live" title="回到实时对弈">实时</button>
+          <span id="nav-pos" class="nav-pos">0 / 0</span>
+        </div>
+        <div class="truenext-row">
+          <button id="btn-last5" class="nav-btn last5" aria-pressed="false" title="按钮开关：在棋盘棋子上标出当前局面最近 5 手的实际手数（第几手，如 116~120）">最近5手手数：关</button>
+          <span class="tip">金色三角指向实战下一手，可和 AI 的 一~五 候选圈对比</span>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <div id="trial-panel" class="trial-panel" style="display:none">
+          <div class="trial-head">
+            <span class="trial-tag">试下中</span>
+            <span class="trial-sub">试下着法不改原棋谱/对局</span>
+            <button id="btn-trial-exit" class="trial-exit" title="退出试下，回到原来的棋谱/对局局面（试下着法不保存）">退出试下</button>
+          </div>
+          <div class="trial-line">
+            <label for="sel-trial-color">我下</label>
+            <select id="sel-trial-color" title="试下时你点棋盘落子的颜色：自动＝按当前轮次交替；黑 / 白＝固定执该色（任何时候都可以自己下黑或白）">
+              <option value="auto">自动（按当前轮次交替）</option>
+              <option value="1">黑（固定执黑）</option>
+              <option value="2">白（固定执白）</option>
+            </select>
+          </div>
+          <div class="trial-btns">
+            <button id="btn-trial-ai" class="nav-btn on" aria-pressed="true" title="试下开关：开启时你落一手后 AI 自动替另一方应手；关闭后只有你自己下（局面不变）。应手访问数沿用「对弈」页的「每手访问」（默认 500）">AI 应手：开</button>
+            <button id="btn-trial-hint" class="nav-btn" title="看提示：按「每手访问」分析当前试下局面，在棋盘上显示带序号的一~五候选圈；鼠标移到圈上可预览后续变化，点该点可直接落子">看提示</button>
+            <button id="btn-trial-undo" class="nav-btn" title="撤销试下中的上一手（可连续撤）；在棋盘上向上滚鼠标滚轮也可悔棋">悔棋</button>
+            <button id="btn-trial-restart" class="nav-btn" title="回到刚进入试下时的局面（清空试下着法）">重来</button>
+          </div>
+          <div id="trial-status" class="trial-status"></div>
+          <div id="trial-analysis" class="trial-analysis"></div>
+        </div>
+        <div class="tabs">
+          <button class="tab active" data-tab="play">对弈</button>
+          <button class="tab" data-tab="kifu">棋谱</button>
+          <button class="tab" data-tab="tsumego">死活题</button>
+          <button class="tab" data-tab="teacher">老师</button>
+          <button class="tab" data-tab="profile">画像</button>
+          <button class="tab" data-tab="settings">设置</button>
+        </div>
+
+        <!-- 对弈 -->
+        <div class="tab-page active" id="tab-play">
+          <div class="group">
+            <div class="row">
+              <label>棋盘</label>
+              <select id="sel-size">
+                <option value="9">9 路</option>
+                <option value="13">13 路</option>
+                <option value="19" selected>19 路</option>
+              </select>
+            </div>
+            <div class="row">
+              <label>贴目</label>
+              <input id="inp-komi" type="number" step="0.5" value="7.5">
+            </div>
+            <div class="row">
+              <label>让子</label>
+              <select id="sel-handicap" title="让子棋：黑方按标准位置摆让 2–9 子（不算手数），白方先下；选让子后贴目自动置 0.5，可手改">
+                <option value="0" selected>不让子</option>
+                <option value="2">让 2 子（对角两星）</option>
+                <option value="3">让 3 子</option>
+                <option value="4">让 4 子（四角星）</option>
+                <option value="5">让 5 子（四角 + 天元）</option>
+                <option value="6">让 6 子（四角 + 两边星）</option>
+                <option value="7">让 7 子（6 子 + 天元）</option>
+                <option value="8">让 8 子（四角 + 四边星）</option>
+                <option value="9">让 9 子（8 子 + 天元）</option>
+              </select>
+            </div>
+            <div class="row">
+              <label>AI 强度</label>
+              <input id="rng-level" type="range" min="1" max="10" value="6">
+              <span id="lbl-level">6</span>
+            </div>
+            <div class="row">
+              <label>每手访问</label>
+              <input id="inp-visits" type="number" min="50" max="5000" step="50" value="500">
+              <span style="color:var(--muted);font-size:11px">次</span>
+            </div>
+            <p class="tip">对弈时 AI 应手（含自动应手）固定每手 30 访，落子快；「提示」按上面的「每手访问」分析（默认 500 次）。让子棋：黑方先摆让子、白方先下；「我执白」+ 让子时你执白先下，否则 AI 执白先下。棋盘外沿标有坐标（列 A–T 跳过 I，行自下而上 1–19）。</p>
+          </div>
+          <div class="group btn-grid">
+            <button id="btn-new" class="btn primary">新局</button>
+            <button id="btn-undo" class="btn">悔棋</button>
+            <button id="btn-pass" class="btn">停一手</button>
+            <button id="btn-ai" class="btn accent">AI 应手</button>
+            <button id="btn-hint" class="btn accent">提示</button>
+            <button id="btn-review" class="btn" title="整局逐手 60v 快速扫描，出胜率曲线与问题手热力图（耗时较长时可停止，保留已完成结果）">热力图 60v</button>
+          </div>
+          <div class="group endgame-row">
+            <button id="btn-endgame" class="btn endgame" title="结束当前对局：选择胜负结果并保存棋谱（也可在「棋谱」页查看、导出 SGF）">结束对弈并存盘</button>
+          </div>
+          <div class="group">
+            <label class="chk"><input id="chk-auto" type="checkbox"> 玩家落子后 AI 自动应手</label>
+            <label class="chk"><input id="chk-playwhite" type="checkbox"> 我执白（AI 执黑；不让子时 AI 先下）</label>
+          </div>
+          <p class="tip">提示 / 热力图复盘的详细结果见「棋谱」页顶部「分析」区。翻手只分析当前一手（按「每手访问」，默认 500v），不会再自动跑整局；「热力图 60v」用本地引擎按整局逐手快速扫描（60v，免费）；「全局研究 1000v」先本地整局扫描，再对问题手用智子云/自建算力做 1000v 复核（本地引擎不承担 1000v 深挖：算力来源选「本地引擎」时点它只会提示切到智子云/自建并登录）。两者都可随时点「停止复盘」保留已完成结果。要深入研究某一手，点棋谱页顶部「持续研究」：不限时间、不限访问数，翻页或再点停止才结束。棋谱页顶部还可勾选「翻手一直算」：复盘每手不限访问持续计算、翻手自动接着算，点「停止研究」暂停；不勾时每手算到这里的「每手访问」（默认 500v）停下。</p>
+        </div>
+
+        <!-- 棋谱 -->
+        <div class="tab-page" id="tab-kifu">
+          <div id="analysis-box" class="analysis-box">
+            <div class="analysis-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <span>分析（复盘 / 提示）</span>
+              <span class="deep-actions">
+                <label class="kifu-prov" title="棋谱页分析 / 复盘使用的算力来源，与「设置 → 算力来源」同步"><span>算力</span>
+                  <select id="sel-kifu-provider">
+                    <option value="local">本地引擎</option>
+                    <option value="zhizi">智子云</option>
+                    <option value="custom">自建</option>
+                  </select>
+                </label>
+                <button id="btn-zhizi" class="link zz-start" title="对当前这一手持续研究：不限时间、不限访问数，翻页或再点停止">持续研究</button>
+                <button id="btn-deep" class="link" title="本地引擎整局 60v 扫描 + 问题手 1000v 复核（深挖走智子云/自建算力，需先登录；可随时停止）">全局研究 1000v</button>
+                <button id="btn-review-stop" class="link" style="display:none" title="停止当前复盘/全局研究，保留已完成的结果">停止复盘</button>
+              </span>
+            </div>
+            <label class="chk auto-review-chk" style="margin:2px 0 6px"><input id="chk-review-always" type="checkbox"> 翻手一直算（不限访问，翻手自动接着算；不勾＝每手算到「每手访问」500v 停）</label>
+            <div id="analysis-text">载入棋谱后，翻手会自动分析当前局面；候选点标在棋盘上（中文一~五），点候选点或下方候选行看后续下法。要做深入研究时，点右上角「持续研究」：对当前这一手不限时间、不限访问数持续计算，翻页或点「停止研究」为止。</div>
+            <div id="cand-list" class="cand-list"></div>
+            <div id="var-box" class="var-box" style="display:none">
+              <div class="var-head"><span id="var-title">后续变化</span><button id="var-clear" class="link">清除变化</button></div>
+              <div id="var-line" class="var-line"></div>
+              <p class="tip">半透明棋子是 AI 预测的最有可能后续，从当前局面轮流落子；点其它候选点或「清除变化」可切换。</p>
+            </div>
+            <div id="chart" class="chart"></div>
+            <div id="curve-wrap" class="curve-wrap" style="display:none">
+              <div class="curve-title">胜率曲线（黑方）</div>
+              <canvas id="curve"></canvas>
+            </div>
+            <div id="badmove-wrap" class="badmove-wrap" style="display:none">
+              <div class="curve-title">问题手（点一项或棋盘上的圈，跳到该手研究）</div>
+              <div id="badmove-list" class="badmove-list"></div>
+            </div>
+          </div>
+          <div class="group btn-grid">
+            <button id="btn-save" class="btn primary">保存棋谱</button>
+            <button id="btn-import" class="btn">导入 SGF</button>
+            <button id="btn-export" class="btn">导出 SGF</button>
+            <button id="btn-import-text" class="btn">粘贴 SGF</button>
+          </div>
+          <div class="group">
+            <div class="setting-title">野狐抓谱（按昵称）</div>
+            <div class="row">
+              <input id="fox-nick" placeholder="野狐昵称，如：柯洁" style="flex:1">
+              <button id="btn-fox" class="btn accent">抓最近对局</button>
+            </div>
+            <div id="fox-result" class="fox-result"></div>
+            <p class="tip">仅取公开对局（隐藏棋谱的账号取不到）。默认最近 20 局，点某局导入棋谱库。数据归野狐与棋手所有。</p>
+          </div>
+          <div class="group">
+            <div class="setting-title">棋盘同步（斜拍校正）</div>
+            <div class="btn-grid2">
+              <button id="btn-scan" class="btn">拍照 / 选图识别</button>
+              <button id="btn-scan-demo" class="btn">示例演示</button>
+            </div>
+            <p class="tip">斜拍也能用：拍照后依次点棋盘四角 → 自动透视拉正 → 按交叉点采样黑白 → 逐点微调 → 落到棋盘。光照/反光仍会影响识别，务必逐子核对。</p>
+          </div>
+          <input id="file-sgf" type="file" accept=".sgf,.txt" style="display:none">
+          <input id="file-scan" type="file" accept="image/*" capture="environment" style="display:none">
+          <div class="group">
+            <div class="list-head">我的棋谱 <button id="btn-seed" class="link">载入示例</button></div>
+            <div id="kifu-list" class="kifu-list"></div>
+          </div>
+        </div>
+
+        <!-- 死活题 -->
+        <div class="tab-page" id="tab-tsumego">
+          <div class="group">
+            <div class="setting-title">死活题 <span id="tsu-badge" class="badge">LizGoban 模板</span></div>
+            <div class="row">
+              <label>题目</label>
+              <select id="sel-tsu-prob" title="内置基础死活常型（直三 / 曲三 / 丁四）"></select>
+            </div>
+            <div class="btn-grid2">
+              <button id="btn-tsu-load" class="btn primary">载入所选题目</button>
+              <button id="btn-tsu-import" class="btn">导入 SGF 题目</button>
+            </div>
+            <div class="row">
+              <label>着手</label>
+              <select id="sel-tsu-type" title="死活题的着手类型：黑先杀（黑先、杀白棋）/ 白先活（白先、白棋做活）；另附 白先杀 / 黑先活 变体。内置题已自动归类，导入的题目按 PL（先行方）与棋子自动判断，可随时手动改">
+                <option value="black-kill">黑先杀（黑先行 · 杀白棋）</option>
+                <option value="white-live">白先活（白先行 · 白棋做活）</option>
+                <option value="white-kill">白先杀（白先行 · 杀黑棋）</option>
+                <option value="black-live">黑先活（黑先行 · 黑棋做活）</option>
+              </select>
+            </div>
+            <label class="chk"><input id="chk-tsu-frame" type="checkbox" checked> 自动套用死活模板（LizGoban Tsumego frame：题目外围自动补攻防外框）</label>
+            <div id="tsu-problem-info" class="tip" style="margin-top:4px"></div>
+          </div>
+          <div class="group">
+            <div class="setting-title">我的死活题库 <span id="tsu-lib-count" class="badge">题库 0 题</span></div>
+            <div class="btn-grid2">
+              <button id="btn-tsu-adddir" class="btn primary" title="选择一个文件夹（可含子文件夹），批量导入里面的 .sgf 死活题">添加文件夹（批量 SGF）</button>
+              <button id="btn-tsu-clear-lib" class="btn">清空题库</button>
+            </div>
+            <div class="row">
+              <input id="inp-tsu-lib-q" placeholder="搜索题库题目（名称 / 文件名）" style="flex:1" autocomplete="off">
+            </div>
+            <select id="sel-tsu-lib" title="从我的题库里选一道题，再点下方「打开所选题目」（或下拉里选中即自动载入）"></select>
+            <div class="btn-grid2" style="margin-top:8px">
+              <button id="btn-tsu-lib-open" class="btn accent" title="载入题库下拉里选中的那道题">打开所选题目</button>
+              <button id="btn-tsu-lib-clear-q" class="btn" title="清空搜索框">清空搜索</button>
+            </div>
+            <p class="tip">选一个内含大量 .sgf 死活题的文件夹批量导入（自动读取 AB/AW 摆子与 PL 先行，GN 或文件名作题目名）；带 PL[W] 的归入「白先活」，PL[B] 或无 PL 的归入「黑先杀」，载入后可在「着手」里手动改正。<b>在下拉里选中题目就会自动打开</b>，也可以选好后点「打开所选题目」。题库保存在本机，重开仍在；题目只存 SGF 文本，不包含答案着法。</p>
+          </div>
+          <div class="group">
+            <div class="setting-title">自己下棋 / 试下 / 引擎计算</div>
+            <div class="row">
+              <label>算力</label>
+              <select id="sel-tsu-mode" title="死活题计算强度：到 N 访停＝试下 AI 应手与局面评估都算到 N 访（默认 500）自动停下；一直算＝局面评估不限访问，落子后自动跟着算，直到你点「停止计算」">
+                <option value="500">到 500 访停（应手 500v · 评估 500v 停）</option>
+                <option value="always">一直算（评估不限访问，手动停止）</option>
+                <option value="1000">到 1000 访停</option>
+                <option value="200">到 200 访停</option>
+              </select>
+            </div>
+            <div class="row">
+              <label>我下</label>
+              <select id="sel-tsu-color" title="你点棋盘时落子的颜色：自动＝按当前轮次交替；黑 / 白 ＝ 固定执该色。任何时候都可以自己下黑或白">
+                <option value="auto">自动（按当前轮次交替）</option>
+                <option value="1">黑（固定执黑）</option>
+                <option value="2">白（固定执白）</option>
+              </select>
+            </div>
+            <div class="btn-grid2">
+              <button id="btn-tsu-trial" class="btn accent">试下</button>
+              <button id="btn-tsu-calc" class="btn">开始计算</button>
+            </div>
+            <div class="btn-grid2">
+              <button id="btn-tsu-undo" class="btn" title="撤销上一手（可连续撤）；在棋盘上向上滚鼠标滚轮也可悔棋">悔棋</button>
+              <button id="btn-tsu-restart" class="btn">重来</button>
+            </div>
+            <div id="tsu-status" class="cloud-status">点「载入所选题目」或直接选一道题开始。</div>
+            <div id="tsu-analysis" class="tip" style="margin-top:4px;white-space:pre-line"></div>
+          </div>
+          <div class="group">
+            <div class="setting-title">粘贴 SGF 题目（摆子型：AB/AW 为双方棋子，PL 为先行）</div>
+            <textarea id="tsu-sgf-text" rows="4" placeholder="(;GM[1]FF[4]SZ[19]KM[7.5]GN[题目名]AW[aa][ba]...AB[...]...PL[B])"></textarea>
+            <button id="btn-tsu-paste" class="btn">载入粘贴的 SGF</button>
+            <p class="tip">死活模板移植自 LizGoban 的 Tsumego frame：自动识别题目范围（角 / 边 / 中腹），在题目外围摆一圈攻方外框、其余空位按攻防面积配平填子，让引擎把局部死活当作全局局面来评估。任何局面你都可以直接点棋盘落子（「我下」可选黑 / 白 / 自动轮换）。「试下」随时开关、不重置局面：开着时你落一手后 AI 自动替另一方应手（访问数由「算力」决定，默认 500 访，跟随「设置 → 算力来源」：本地 KataGo / 智子云 / 自建），关掉后只有你自己下；「算力」可选「到 500 访停」（或 200 / 1000 访停）：AI 应手与局面评估都算到该访问数自动停下；选「一直算」则评估不限访问，每次落子后自动按新局面接着算，直到点「停止计算」才停。计算过程实时给出已算访问数、胜率、目差、最佳着法与预计变化、死活判定。顶部「自动提示」关着时，死活题的试下与计算都不在棋盘画候选圈（只在右侧显示文字分析）；开着时棋盘显示一~五候选圈。鼠标移到棋盘上的提示圈（一~五）上会直接预览该点的预计变化（半透明棋子 + 手数），移开即还原。死活模板自动补上的外框棋子以极淡的半透明（约 10%）显示——看起来几乎不存在，但它们是盘面上的真实棋子（占交叉点、参与计算与判定）；关掉「自动套用死活模板」即可完全去掉外框。判定依赖模板配平；关闭模板时胜率只看全盘，局部死活判定不可靠。</p>
+          </div>
+          <input id="file-tsu" type="file" accept=".sgf,.txt" style="display:none">
+          <input id="file-tsu-dir" type="file" webkitdirectory multiple style="display:none">
+        </div>
+
+        <!-- AI 老师 -->
+        <div class="tab-page" id="tab-teacher">
+          <div class="group">
+            <div class="setting-title">AI 老师 <span id="llm-badge" class="badge">离线模板</span></div>
+            <div class="btn-grid2">
+              <button id="btn-explain" class="btn accent" title="评估上一手并讲解当前局面">讲当前手</button>
+              <button id="btn-explain-pos" class="btn">讲当前局面</button>
+            </div>
+            <div class="btn-grid2">
+              <button id="btn-plan" class="btn" title="根据画像与复盘统计生成本周训练计划">生成训练计划</button>
+              <button id="btn-chat-clear" class="btn">清空对话</button>
+            </div>
+            <p class="tip">老师讲解 = 引擎事实（KataGo / 智子云）+ 本地知识卡 + 你的画像；未配置 LLM 时用离线模板。讲解不会编造胜率与坐标。</p>
+          </div>
+          <div class="chat-log" id="chat-log"></div>
+          <div class="chat-input-row">
+            <textarea id="chat-input" placeholder="问老师：这手为什么亏？现在该下哪？（Enter 发送，Shift+Enter 换行）"></textarea>
+            <button id="btn-chat-send" class="btn primary">发送</button>
+          </div>
+          <div class="group" style="margin-top:12px">
+            <div class="setting-title">知识卡检索（本地离线，GoAgent 知识库）</div>
+            <div class="row">
+              <input id="kb-query" placeholder="如：点三三 / 征子 / 官子先后手 / 断点" style="flex:1">
+              <button id="btn-kb" class="btn">搜索</button>
+            </div>
+            <div id="kb-results" class="kb-results"></div>
+          </div>
+        </div>
+
+        <!-- 画像 -->
+        <div class="tab-page" id="tab-profile">
+          <div class="group">
+            <div class="setting-title">学习画像</div>
+            <p class="tip" id="prof-headline" style="margin-top:0"></p>
+            <div class="row"><label>水平</label>
+              <select id="prof-level">
+                <option value="beginner">入门</option>
+                <option value="intermediate">级位 / 中级</option>
+                <option value="advanced">高级 / 高段</option>
+                <option value="dan">段位</option>
+              </select>
+            </div>
+            <div class="row"><label>段位</label><input id="prof-rank" placeholder="如：野狐 3D / 业余 2 段"></div>
+            <div class="row"><label>目标</label><input id="prof-goal" placeholder="如：减少中盘恶手"></div>
+            <button id="btn-prof-save" class="btn primary">保存画像</button>
+          </div>
+          <div class="group">
+            <div class="setting-title">复盘统计（自动记录）</div>
+            <div id="prof-stats" class="stats-grid"></div>
+            <div id="prof-phases" class="phase-bars"></div>
+            <div class="setting-title" style="margin-top:10px">近期问题手</div>
+            <div id="prof-recent" class="recent-list"></div>
+            <button id="btn-prof-reset" class="btn" style="margin-top:8px">清空统计</button>
+            <p class="tip">在「棋谱」页点「热力图 30v」或「全局研究 1000v」复盘后自动记录；「生成训练计划」会参考这里的薄弱阶段。</p>
+          </div>
+        </div>
+
+        <!-- 设置 -->
+        <div class="tab-page" id="tab-settings">
+          <div class="group">
+            <div class="setting-title">关于</div>
+            <p class="tip">围棋助手 Windows 版 v2.0 · 基于 cjohnchen/weiqi v1.8（对弈、棋谱复盘、野狐抓谱、棋盘同步），集成内置本地 KataGo（OpenCL · Transformer 10B）、智子云与 GoAgent 知识库（MIT）的 AI 老师。</p>
+          </div>
+          <div class="group">
+            <div class="setting-title">算力来源</div>
+            <select id="sel-provider">
+              <option value="local">本地 KataGo（内置引擎 · 离线）</option>
+              <option value="zhizi">智子云（官方算力）</option>
+              <option value="custom">自建算力（KataGo WSS）</option>
+            </select>
+            <div id="custom-ws-box" style="display:none">
+              <input id="inp-customws" placeholder="wss://你的KataGo分析服务地址" autocomplete="off">
+              <p class="tip">自建需为 KataGo analysis WebSocket（JSON 协议，无需鉴权）。对齐 Next 的「自建算力」。</p>
+            </div>
+            <div id="local-engine-box">
+              <div class="setting-title" style="margin-top:10px">本地引擎</div>
+              <div id="local-status" class="cloud-status">本地引擎：未启动</div>
+              <div class="btn-grid2">
+                <button id="btn-local-start" class="btn primary">启动 / 重启本地引擎</button>
+                <button id="btn-local-diag" class="btn">引擎日志</button>
+              </div>
+              <p class="tip">内置 KataGo v1.18.2（OpenCL）+ 官方 Transformer 10B 权重（b10c512）。纯本地推理、无需联网、不限访问数；首次启动需要为 OpenCL 内核调优（约 2-3 分钟，进度会显示在上方，之后使用缓存秒开）。</p>
+            </div>
+          </div>
+          <div class="group" id="llm-box">
+            <div class="setting-title">AI 老师（LLM）· 默认 DeepSeek 最新 Flash</div>
+            <input id="llm-base" placeholder="https://api.deepseek.com" autocomplete="off">
+            <input id="llm-key" type="password" placeholder="粘贴 DeepSeek API Key（填完自动常驻本机 user-data）" autocomplete="off">
+            <input id="llm-model" placeholder="deepseek-flash" autocomplete="off">
+            <div class="btn-grid2">
+              <button id="btn-llm-save" class="btn primary">保存</button>
+              <button id="btn-llm-test" class="btn">测试连接</button>
+            </div>
+            <div id="llm-test-result" class="cloud-status"></div>
+            <div id="llm-status" class="cloud-status"></div>
+            <p class="tip">默认 DeepSeek 官方最新 Flash：模型名 deepseek-flash（当前为 DeepSeek-V4.1-Flash-1214），地址 https://api.deepseek.com。填入 API Key 后自动保存并常驻本机 user-data（重开程序无需重填）；请求自动关闭思考模式，讲棋更快。也可改成任意 OpenAI 兼容 /chat/completions（通义、OpenAI、本地 vLLM 等）。不填 Key 时老师用离线模板讲解，不影响其他功能。</p>
+          </div>
+          <div class="group" id="zhizi-login-box">
+            <div class="setting-title">智子云账号</div>
+            <div id="cloud-status" class="cloud-status">未登录</div>
+            <input id="cloud-id" placeholder="手机号 / 邮箱" autocomplete="username">
+            <input id="cloud-pwd" type="password" placeholder="密码" autocomplete="current-password">
+            <button id="btn-login" class="btn primary">密码登录</button>
+            <div class="hr"></div>
+            <input id="cloud-code" placeholder="验证码">
+            <div class="btn-grid2">
+              <button id="btn-sendcode" class="btn">发送验证码</button>
+              <button id="btn-fastlogin" class="btn">验证码登录</button>
+            </div>
+            <label class="chk"><input id="chk-remember" type="checkbox" checked> 记住登录（token 存本机）</label>
+            <label class="chk"><input id="chk-autologin" type="checkbox" checked> 账号密码常驻 + 启动自动登录</label>
+            <div class="btn-grid2">
+              <button id="btn-mock" class="btn">模拟模式</button>
+              <button id="btn-logout" class="btn">退出登录</button>
+            </div>
+            <p class="tip">勾选「账号密码常驻」后，用户名与密码保存在本机，下次打开 APP 自动登录，无需重填；算力档位/模型/后端/参数也一直保留。密码仅存本机 localStorage，请勿在公用设备开启。算力按档位计费（独享 1x 约 0.8 元/小时）。「模拟模式」无需账号即可验证界面。</p>
+          </div>
+          <div class="group" id="zhizi-plan-box">
+            <div class="setting-title">算力档位</div>
+            <select id="sel-gpu">
+              <option value="vip-share">VIP 共享（需 VIP 权益）</option>
+              <option value="1x">独享 1x（约 0.8 元/小时）</option>
+              <option value="3x">独享 3x</option>
+              <option value="6x">独享 6x</option>
+              <option value="12x">独享 12x</option>
+              <option value="24x">独享 24x</option>
+            </select>
+            <div class="setting-title" style="margin-top:10px">模型（KataGo 权重）</div>
+            <select id="sel-model">
+              <option value="11b768t">11B 768t · v1.17（默认 · 旗舰）</option>
+              <option value="10b512t">10B 512t · v1.17（均衡）</option>
+              <option value="10b384t">10B 384t · v1.17（轻量）</option>
+              <option value="20b">20B（让子常用）</option>
+              <option value="28bnbt">28B NBT（旧权重）</option>
+              <option value="18bnbt">18B NBT（旧权重）</option>
+              <option value="fdx">FDX · 40B NBT（旧权重）</option>
+            </select>
+            <div class="setting-title" style="margin-top:10px">引擎后端</div>
+            <select id="sel-backend">
+              <option value="katago-CUDA">CUDA（默认 · 快速启动）</option>
+              <option value="katago-TENSORRT">TensorRT（官方兼容）</option>
+            </select>
+            <p class="tip">默认组合：档位「独享 1x」+ 模型「11B 768t」+ 后端「CUDA」。无 VIP 用「独享 1x」按量档。改完下次分析生效（按研究分析的连接会重建）。</p>
+            <div class="setting-title" style="margin-top:10px">高级参数（手动覆盖以上组合）</div>
+            <input id="inp-args" class="args" placeholder="--platform all ...">
+            <div class="btn-grid2">
+              <button id="btn-saveargs" class="btn">保存参数</button>
+              <button id="btn-diag" class="btn">连接诊断</button>
+            </div>
+            <p class="tip">若「已连接」但 AI 不下子，点「连接诊断」查看引擎原始输出与错误原因。</p>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 提示 toast -->
+    <div id="toast" class="toast"></div>
+    <!-- SGF 文本弹窗 -->
+    <div id="modal" class="modal" style="display:none">
+      <div class="modal-box">
+        <div class="modal-head"><span>粘贴 SGF</span><button id="modal-close">×</button></div>
+        <textarea id="sgf-text" placeholder="在此粘贴 SGF 文本…"></textarea>
+        <button id="modal-import" class="btn primary">导入</button>
+      </div>
+    </div>
+    <!-- 棋盘同步：四角标定 + 透视校正弹窗 -->
+    <div id="scan-modal" class="modal" style="display:none">
+      <div class="modal-box scan-box">
+        <div class="modal-head"><span id="scan-title">棋盘四角标定 · 第 1/4 步：点左上角</span><button id="scan-close">×</button></div>
+        <p class="tip" id="scan-guide">斜拍也能校正：请依次点击棋盘四个角 <b>左上 → 右上 → 右下 → 左下</b>，点最外侧交叉点即可。</p>
+        <div class="scan-stage"><canvas id="scan-canvas"></canvas><div id="scan-marks"></div></div>
+        <div class="btn-grid2">
+          <button id="scan-reset" class="btn">重新点选</button>
+          <button id="scan-rectify" class="btn primary" disabled>校正并识别</button>
+        </div>
+        <div id="scan-result" style="display:none">
+          <div class="setting-title" style="margin-top:12px">校正后预览（点交叉点修正：空 → 黑 → 白 → 空）</div>
+          <div class="scan-stage"><canvas id="rect-canvas"></canvas></div>
+          <div id="scan-count" class="tip"></div>
+          <div class="btn-grid2">
+            <button id="scan-back" class="btn">重选四角</button>
+            <button id="scan-apply" class="btn primary">确认落子</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- 结束对弈 -->
+    <div id="end-modal" class="modal" style="display:none">
+      <div class="modal-box">
+        <div class="modal-head"><span>结束对弈并存盘</span><button id="end-close">×</button></div>
+        <p class="tip" id="end-summary" style="margin-bottom:8px"></p>
+        <div class="end-opts">
+          <label class="chk"><input type="radio" name="end-result" value="resign" checked> 我认输（AI 中盘胜）</label>
+          <label class="chk"><input type="radio" name="end-result" value="ai_resign"> AI 认输（我中盘胜）</label>
+          <label class="chk"><input type="radio" name="end-result" value="draw"> 和棋 / 无胜负</label>
+          <label class="chk"><input type="radio" name="end-result" value="none"> 不记胜负，仅存盘</label>
+        </div>
+        <p class="tip" style="margin-bottom:10px">结束后本局不能再落子（点「悔棋」可继续），棋谱会自动保存并记入「棋谱」页，可随时导出 SGF。</p>
+        <div class="btn-grid2">
+          <button id="end-cancel" class="btn">继续对弈</button>
+          <button id="end-confirm" class="btn primary">结束并保存棋谱</button>
+        </div>
+      </div>
+    </div>
+    <!-- 连接诊断 -->
+    <div id="diag-box" class="modal" style="display:none">
+      <div class="modal-box diag-modal">
+        <div class="modal-head"><span>智子连接诊断</span><button id="diag-close">×</button></div>
+        <pre id="diag-out" class="diag-out"></pre>
+        <p class="tip">这里显示引擎解码后的原始输出。「最近错误」若仍是 GTP 超时且 stderr 为空，多为余额不足或算力档位不可用；贴给别人前请删除 token 等敏感信息。</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="socket.io.min.js"></script>
+  <script src="js/sgf.js"></script>
+  <script src="js/goboard.js"></script>
+  <script src="js/local-engine.js"></script>
+  <script src="js/zhizi.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/analysis.js"></script>
+  <script src="js/fox.js"></script>
+  <script src="js/boardscan.js"></script>
+  <script src="js/knowledge.js"></script>
+  <script src="js/profile.js"></script>
+  <script src="js/teacher.js"></script>
+  <script src="js/tsumego.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
