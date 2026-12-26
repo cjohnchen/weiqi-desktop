@@ -702,30 +702,45 @@
   // 鼠标滚轮前后打谱（复盘/浏览棋谱时）：在棋盘上向上滚 = 上一手，向下滚 = 下一手；
   // 试下（打谱试下 / 死活题试下）时：向上滚（往回滚）= 悔棋一步，向下滚不操作；
   // 触控板小步滚动累积到阈值再动一手，避免一次轻扫连翻十几手。实时对弈（allMoves 为空）不响应。
+  // 2026-12-26 修复：原先阈值 28 + 450ms 窗口，小 deltaY（部分鼠标/高分屏/驱动一次只给 3~16）或稍慢的滚动会被吞掉，
+  // 看起来「只能点悔棋、滚轮没反应」。改为：任何非零滚动立即生效，每个滚轮事件最多动一手；同向连续事件节流 120ms（飞轮/触控板连发不连翻十几手），
+  // 换向立即响应；滚到首/尾时给出轻提示，让「滚了但到顶了」看得出来。
   var wheelAcc = 0, wheelLastAt = 0;
+  var wheelLastDir = 0, wheelLastFireAt = 0;
+  function wheelFire(dir) {
+    var now = Date.now();
+    if (dir === wheelLastDir && now - wheelLastFireAt < 120) return;
+    wheelLastDir = dir; wheelLastFireAt = now;
+    wheelAcc = 0; wheelLastAt = now;
+    if (trial || tsumego) {
+      if (dir < 0) { // 向上滚 = 悔棋一步
+        if (busy) return;
+        if (trial) trialUndo(); else tsumegoUndo();
+      }
+      return;
+    }
+    var cur = viewIdx < 0 ? allMoves.length : viewIdx;
+    var next = Math.max(0, Math.min(allMoves.length, cur + dir)); // 上滚=上一手(-1)，下滚=下一手(+1)
+    if (next === cur) {
+      toast(dir < 0 ? (selfStudy ? '已在第一手' : '已到最前') : (selfStudy ? '已是最新一手' : '已到最后'), 1200);
+      return;
+    }
+    gotoMove(next);
+  }
   canvas.addEventListener('wheel', function (e) {
     var dy = e.deltaY * (e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? 400 : 1));
     var now = Date.now();
     if (now - wheelLastAt > 450) wheelAcc = 0;
     wheelAcc += dy;
-    // 试下中：滚轮往回滚（向上，deltaY<0）= 悔棋；向下滚不做事（不误触）
-    if (trial || tsumego) {
-      e.preventDefault();
-      if (Math.abs(wheelAcc) < 28) return;
-      var back = wheelAcc < 0;
-      wheelAcc = 0; wheelLastAt = now;
-      if (!back || busy) return;
-      if (trial) trialUndo(); else tsumegoUndo();
-      return;
-    }
-    if (!allMoves.length) return;
+    wheelLastAt = now;
+    // 试下中：向下滚不做事（不误触），并复位累积，避免向下滚动污染紧接着的向上滚动
+    if ((trial || tsumego) && wheelAcc > 0) { e.preventDefault(); wheelAcc = 0; return; }
+    if (!allMoves.length && !trial && !tsumego) return; // 实时对弈（无棋谱）不响应
+    if (Math.abs(wheelAcc) < 1) return; // 极小累积先等下一事件
     e.preventDefault();
-    if (Math.abs(wheelAcc) < 28) return;
-    var dir = wheelAcc > 0 ? 1 : -1; // 下滚=向前（下一手），上滚=向后（上一手）
-    wheelAcc = 0; wheelLastAt = now;
-    var cur = viewIdx < 0 ? allMoves.length : viewIdx;
-    var next = Math.max(0, Math.min(allMoves.length, cur + dir));
-    if (next !== cur) gotoMove(next);
+    var dir = wheelAcc < 0 ? -1 : 1;
+    // 与上次同向且刚触发过：继续累积（120ms 节流在 wheelFire 里），够久或换向才触发
+    wheelFire(dir);
   }, { passive: false });
 
   // ---------- UI ----------

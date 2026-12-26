@@ -1,4 +1,4 @@
-# 围棋助手 · Windows 版 v2.0.25（Electron）
+# 围棋助手 · Windows 版 v2.0.26（Electron）
 
 以 [`cjohnchen/weiqi`](https://github.com/cjohnchen/weiqi) v1.8 的 H5 前端为界面蓝本，集成 **本地 KataGo**、**智子云 / 自建算力** 与 **GoAgent 风格 AI 老师 / 知识库 / 学生画像** 的 Windows 桌面版。
 
