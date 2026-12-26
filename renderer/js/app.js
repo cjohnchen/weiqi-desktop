@@ -705,6 +705,10 @@
   // 2026-12-26 修复：原先阈值 28 + 450ms 窗口，小 deltaY（部分鼠标/高分屏/驱动一次只给 3~16）或稍慢的滚动会被吞掉，
   // 看起来「只能点悔棋、滚轮没反应」。改为：任何非零滚动立即生效，每个滚轮事件最多动一手；同向连续事件节流 120ms（飞轮/触控板连发不连翻十几手），
   // 换向立即响应；滚到首/尾时给出轻提示，让「滚了但到顶了」看得出来。
+  // 2026-12-26 再修（用户反馈「复盘时还是退回不了」）：不依赖滚轮符号——有些鼠标/驱动/远程桌面/触控板的 deltaY 方向与直觉相反，
+  // 且旧版 450ms 窗口里 residue 会把紧接着的反向事件压成 0。现在按「鼠标在棋盘上半还是下半」决定方向（游戏里上下滚动的直觉）：
+  //   复盘/SGF 浏览：上半区往回（上一手）、下半区往前（下一手）；试下/死活题：上半区悔棋、下半区不动；
+  // 另加鼠标兜底：双击棋盘左缘 = 退一手（试下/死活题 = 悔棋），右缘 = 进一手——滚轮彻底失效也能用，且不求引擎。
   var wheelAcc = 0, wheelLastAt = 0;
   var wheelLastDir = 0, wheelLastFireAt = 0;
   function wheelFire(dir) {
@@ -713,14 +717,14 @@
     wheelLastDir = dir; wheelLastFireAt = now;
     wheelAcc = 0; wheelLastAt = now;
     if (trial || tsumego) {
-      if (dir < 0) { // 向上滚 = 悔棋一步
+      if (dir < 0) { // 回退（悔棋一步）
         if (busy) return;
         if (trial) trialUndo(); else tsumegoUndo();
       }
       return;
     }
     var cur = viewIdx < 0 ? allMoves.length : viewIdx;
-    var next = Math.max(0, Math.min(allMoves.length, cur + dir)); // 上滚=上一手(-1)，下滚=下一手(+1)
+    var next = Math.max(0, Math.min(allMoves.length, cur + dir)); // dir -1 = 上一手 / +1 = 下一手
     if (next === cur) {
       toast(dir < 0 ? (selfStudy ? '已在第一手' : '已到最前') : (selfStudy ? '已是最新一手' : '已到最后'), 1200);
       return;
@@ -729,19 +733,33 @@
   }
   canvas.addEventListener('wheel', function (e) {
     var dy = e.deltaY * (e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? 400 : 1));
-    var now = Date.now();
-    if (now - wheelLastAt > 450) wheelAcc = 0;
-    wheelAcc += dy;
-    wheelLastAt = now;
-    // 试下中：向下滚不做事（不误触），并复位累积，避免向下滚动污染紧接着的向上滚动
-    if ((trial || tsumego) && wheelAcc > 0) { e.preventDefault(); wheelAcc = 0; return; }
+    if (Math.abs(dy) < 1) return; // 纯横向滚动等忽略
+    // 用鼠标位置判方向（不依赖滚轮符号）：棋盘上半 = 往回，下半 = 往前
+    var halfUp = true;
+    try {
+      var rect = canvas.getBoundingClientRect();
+      halfUp = e.clientY < rect.top + rect.height / 2;
+    } catch (err) {}
+    var dir = halfUp ? -1 : 1;
+    // 试下中：下半区不做事（不误触），并复位累积
+    if ((trial || tsumego) && dir > 0) { e.preventDefault(); wheelAcc = 0; return; }
     if (!allMoves.length && !trial && !tsumego) return; // 实时对弈（无棋谱）不响应
-    if (Math.abs(wheelAcc) < 1) return; // 极小累积先等下一事件
     e.preventDefault();
-    var dir = wheelAcc < 0 ? -1 : 1;
-    // 与上次同向且刚触发过：继续累积（120ms 节流在 wheelFire 里），够久或换向才触发
     wheelFire(dir);
   }, { passive: false });
+  // 双击棋盘左右边缘：左缘 = 退一手（试下/死活题试下 = 悔棋一步），右缘 = 进一手（仅复盘/SGF 浏览）。
+  // 给鼠标滚轮不好使的场景一个不用找按钮的鼠标手势。
+  canvas.addEventListener('dblclick', function (e) {
+    var rect = canvas.getBoundingClientRect();
+    var px = (e.clientX - rect.left) / rect.width;
+    var atLeft = px < 0.22, atRight = px > 0.78;
+    if (!atLeft && !atRight) return;
+    if (trial) { if (atLeft) trialUndo(); return; }
+    if (tsumego) { if (atLeft) tsumegoUndo(); return; }
+    if (!allMoves.length) return;
+    if (atLeft) wheelFire(-1);
+    else if (atRight) wheelFire(1);
+  });
 
   // ---------- UI ----------
   function refreshUI() {
