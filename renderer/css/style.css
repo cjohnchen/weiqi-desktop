@@ -227,6 +227,14 @@ canvas { display: block; width: 100%; height: auto; touch-action: manipulation; 
 .nav-btn.last5.on { background: #0b9e78; color: #fff; border-color: #0b9e78; font-weight: 600; }
 .truenext-row .tip { font-size: 11px; color: var(--muted); }
 
+/* ---------- 自己复盘：顶部按钮 + 棋盘上方提示条 ---------- */
+.nav-btn.selfstudy { background: #eefaf3; color: #12704f; border-color: #a9dfc4; padding: 2px 8px; font-size: 11.5px; }
+.nav-btn.selfstudy.on { background: #0f8f63; color: #fff; border-color: #0f8f63; font-weight: 600; }
+.selfstudy-bar { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding: 4px 8px; background: #effaf4; border: 1px solid #bfe6d1; border-radius: 7px; }
+.selfstudy-bar .selfstudy-tag { flex: none; font-size: 11px; font-weight: 700; color: #0f7a55; background: #fff; border: 1px solid #bfe6d1; border-radius: 10px; padding: 2px 8px; }
+.selfstudy-bar .selfstudy-hint { flex: 1; min-width: 0; font-size: 11.5px; color: #4a5a52; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.selfstudy-bar .selfstudy-exit { flex: none; padding: 2px 8px; font-size: 11.5px; color: #12704f; border-color: #a9dfc4; background: #fff; }
+
 /* ---------- 打谱试下：顶部按钮 + 右侧试下面板 ---------- */
 .nav-btn.trial { background: #f3efff; color: #5b3fd0; border-color: #d3c5f7; padding: 2px 8px; font-size: 11.5px; }
 .nav-btn.trial.on { background: #5b3fd0; color: #fff; border-color: #5b3fd0; font-weight: 600; }

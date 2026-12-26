@@ -18,6 +18,7 @@
         <span class="sub">Windows 版 · 本地 KataGo / 智子云 / AI 老师</span>
       </div>
       <div class="top-actions">
+        <button id="btn-selfstudy" class="nav-btn selfstudy" aria-pressed="false" title="自己复盘：没有 SGF 棋谱也能在棋盘上自己落子，像棋谱库里的棋谱一样翻手 / 自动提示 / 热力图 / 全局研究 / 持续研究 / 试下 / 保存导出 SGF">自己复盘</button>
         <button id="btn-truenext" class="nav-btn truenext" aria-pressed="false" title="开关金色三角：标出棋谱里真正的下一手，与 AI 候选点现场对比（仅复盘中间手显示）">△ 真实下一手</button>
         <button id="btn-autohint" class="nav-btn autohint on" aria-pressed="true" title="按钮开关：复盘翻手时自动分析当前局面并显示候选提示；关闭后翻手不再自动分析、立即清掉棋盘上的候选提示（需要时仍可手动点「局面提示」）">自动提示：开</button>
         <button id="btn-kifu-trial" class="nav-btn trial" aria-pressed="false" title="试下：把当前显示的局面复制到棋盘上试下（不改动原棋谱/对局）：可自己下黑或白、与 AI 对弈、看提示；再点一次或点右侧面板「退出试下」回到原局面">试下</button>
@@ -45,6 +46,11 @@
         <div class="statusbar">
           <span id="turn-info">黑方行棋</span>
           <span id="move-info">第 0 手</span>
+        </div>
+        <div id="selfstudy-bar" class="selfstudy-bar" style="display:none">
+          <span class="selfstudy-tag">自己复盘中</span>
+          <span class="selfstudy-hint">把要复盘的着法直接点在棋盘上；悔棋 / 滚轮翻手 / 自动提示 / 热力图 / 试下 / 存盘与棋谱库里的 SGF 完全相同</span>
+          <button id="btn-selfstudy-exit" class="nav-btn selfstudy-exit" title="退出自己复盘：已落的着法会存进「棋谱」列表">退出</button>
         </div>
         <div class="nav-board">
           <button id="nav-first" class="nav-btn" title="第一手">|◀</button>

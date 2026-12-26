@@ -32,6 +32,9 @@
   var gameSetup = [];
   var badMoves = [];   // 复盘问题手 [{x,y,loss,moveNo,color}]
   var showTrueNext = false; // 是否显示「真正的下一手」金色三角（与 AI 候选对比）
+  // 自研（自己复盘）：没有 SGF 棋谱，自己在棋盘上落子形成棋谱；
+  // 落子写入 engine 与 allMoves、viewIdx=最后一手，之后翻手/自动提示/热力图/试下/存盘全部复用棋谱浏览的同一套实现
+  var selfStudy = false;
   var autoHint = true;      // 「自动提示」按钮开关（本机记忆）：开启时复盘翻手自动分析并显示候选；关闭后不自动分析、不显示提示
   var showLast5 = false;    // 「最近5手手数」按钮开关（本机记忆）：在棋盘上标出当前局面最近 5 手的实际手数
   var AUTO_HINT_KEY = 'wz_auto_hint';
@@ -110,6 +113,8 @@
 
   // 按浏览游标生成"显示用棋盘"：实时模式直接用 engine，浏览模式重放前 viewIdx 手
   function viewBoard() {
+    // 自研（自己复盘）时棋盘上真实落子就是当前显示局面：直接用 engine（翻手=重放前 viewIdx 手）
+    if (selfStudy) return engine;
     if (viewIdx < 0) return engine;
     var b = new GoBoard.Engine(size);
     (gameSetup || []).forEach(function (s) { if (s.x >= 0) b.setStone(s.x, s.y, s.color); });
@@ -564,9 +569,84 @@
     return { x: x, y: y };
   }
 
+  // ===================== 自研（自己复盘）：没有 SGF 棋谱，自己在棋盘上落子形成棋谱 =====================
+  function selfStudyEnter() {
+    if (selfStudy) {
+      toast('已在「自己复盘」模式：把要复盘的着法直接点在棋盘上，即可翻手 / 看图提示 / 与 SGF 棋谱一样做任何分析', 3200);
+      return;
+    }
+    if (tsumego) { toast('当前是死活题模式：请先点「对弈」页「新局」退出死活题，再点顶部「自己复盘」', 3000); return; }
+    if (trial) exitKifuTrial(true);
+    if (deepOn) stopDeep(false);
+    if (busy) { toast(providerLabel() + '正在计算，请稍候再进入自己复盘', 2400); return; }
+    clearTimeout(reviewTimer); reviewSeq++; analysisSeq++; pendingDeep = false;
+    var sz = parseInt($('sel-size').value, 10) || 19;
+    var km = parseFloat($('inp-komi').value); if (!isFinite(km)) km = 7.5;
+    selfStudy = true;
+    size = sz; komi = km;
+    engine = new GoBoard.Engine(size);
+    allMoves = []; viewIdx = 0; gameSetup = []; badMoves = [];
+    gameEnded = false; gameResult = ''; currentKifuId = null;
+    kifuPlayers = { black: '', white: '' };
+    showHints = []; lastAnalysis = null; clearVariation();
+    $('chart').innerHTML = ''; $('cand-list').innerHTML = ''; $('badmove-list').innerHTML = '';
+    $('badmove-wrap').style.display = 'none';
+    $('curve-wrap').style.display = 'none'; $('heat-legend').style.display = 'none';
+    if (window.Viz) Viz.clearHeat($('heat-layer'));
+    refreshUI(); updateSelfUI();
+    if (typeof updateTsumegoUI === 'function') updateTsumegoUI();
+    $('analysis-text').textContent = '「自己复盘」已开始（空盘）：把要复盘的着法直接点在棋盘上，就像把棋谱加入棋谱库一样——可以悔棋、滚轮上滚/下滚翻手、' +
+      '「局面提示」/ 自动提示看候选与变化图、「热力图 60v」「全局研究 1000v」「持续研究」、「实时/最新」「试下」、「保存棋谱」「导出 SGF」。\n' +
+      '点左侧栏的棋谱、对弈页「新局」或顶部「退出自己复盘」结束本模式。';
+    toast('已进入自己复盘：直接在棋盘上落子，和棋谱库里的 SGF 一样翻手 / 分析 / 试下 / 存盘', 3400);
+  }
+
+  function selfStudyExit() {
+    if (!selfStudy) return;
+    if (busy) { toast(providerLabel() + '思考中，请稍候再退出自己复盘', 2400); return; }
+    if (deepOn) stopDeep(false);
+    clearTimeout(reviewTimer); reviewSeq++; analysisSeq++;
+    selfStudy = false;
+    updateSelfUI();
+    if (allMoves.length) { saveCurrent(); renderKifuList(); toast('已退出自己复盘：这盘棋已存进「棋谱」列表（可继续编辑 / 导出）', 3200); }
+    else toast('已退出自己复盘（还没有落子，未生成棋谱）', 2200);
+  }
+
+  function updateSelfUI() {
+    var btn = $('btn-selfstudy'), bar = $('selfstudy-bar');
+    if (btn) {
+      btn.textContent = selfStudy ? '退出自己复盘' : '自己复盘';
+      btn.classList.toggle('on', selfStudy);
+      btn.setAttribute('aria-pressed', selfStudy ? 'true' : 'false');
+      btn.title = selfStudy
+        ? '退出自己复盘（已落的着法会存进「棋谱」列表）'
+        : '自己复盘：没有 SGF 棋谱也能在棋盘上自己落子，像棋谱库里的棋谱一样翻手 / 自动提示 / 热力图 / 全局研究 / 持续研究 / 试下 / 保存导出';
+    }
+    if (bar) bar.style.display = selfStudy ? '' : 'none';
+  }
+
+  // 自研（自己复盘）落子：像摆棋谱一样把着手记入 allMoves，viewIdx 设为最后一手
+  // （不经过实时对弈的「玩家落子→自动应手」流程；想和 AI 下请点顶部「试下」或「对弈」页「AI 应手」）
+  function selfTap(p) {
+    if (!selfStudy) return;
+    if (busy) { toast('引擎思考中，请稍候再落子'); return; }
+    var color = engine.currentColor;
+    var res = engine.play(p.x, p.y, color);
+    if (!res.ok) { toast(res.error); return; }
+    var last = engine.moves[engine.moves.length - 1];
+    allMoves.push({ x: p.x, y: p.y, color: last ? last.color : color, pass: false });
+    viewIdx = allMoves.length;
+    gameResult = '';
+    showHints = []; clearVariation(); analysisSeq++;
+    refreshUI();
+    scheduleAutoReview(); // 自动提示开时分析新局面（关时不出提示）
+  }
+
   function onBoardTap(e) {
     var p = eventPos(e);
     if (p.x < 0 || p.y < 0 || p.x >= size || p.y >= size) return;
+    // 自研（自己复盘）模式：棋盘落子=自己往棋谱里加一手
+    if (selfStudy) { selfTap(p); return; }
     // 打谱试下模式：棋盘点击交给试下逻辑（自己下 / 试下 AI 应手）
     if (trial) { trialTap(p); return; }
     // 死活题模式：棋盘点击交给试下逻辑（你落一手 → AI 应手）
@@ -658,6 +738,9 @@
       var tplies = Math.max(0, engine.moves.length - trial.baseMoveCount);
       $('turn-info').textContent = '试下中 · ' + (turn === 1 ? '黑方' : '白方') + '行棋';
       $('move-info').textContent = '试下 · 已下 ' + tplies + ' 手';
+    } else if (selfStudy) {
+      $('turn-info').textContent = '自己复盘 · ' + (turn === 1 ? '黑方' : '白方') + '行棋';
+      $('move-info').textContent = '共 ' + allMoves.length + ' 手' + (viewIdx >= 0 && viewIdx < allMoves.length ? ' · 浏览第 ' + viewIdx + ' 手' : ' · 最新');
     } else {
       if (gameEnded && viewIdx < 0) {
         $('turn-info').textContent = '对局已结束' + (gameResult ? ' · ' + resultLong(gameResult) : '');
@@ -691,6 +774,10 @@
       $('nav-first').disabled = $('nav-prev').disabled = $('nav-next').disabled = $('nav-last').disabled = true;
       return;
     }
+    if ($('nav-live')) $('nav-live').textContent = selfStudy ? '最新' : '实时';
+    if ($('nav-live')) $('nav-live').title = selfStudy ? '回到自己复盘的最新一手' : '回到实时对弈';
+    if (selfStudy && range) { range.style.pointerEvents = 'none'; range.style.opacity = '0.55'; }
+    else if (range) { range.style.pointerEvents = ''; range.style.opacity = ''; }
     range.max = String(total);
     range.value = String(cur);
     $('nav-pos').textContent = cur + ' / ' + total;
@@ -815,9 +902,11 @@
 
   function newGame(sz, km) {
     if (trial) exitKifuTrial(true);
+    if (selfStudy) selfStudyExit();
     if (deepOn) stopDeep(false);
     tsumegoStopStream(); tsumegoCalcOn = false;
     tsumego = null;
+    updateSelfUI();
     size = sz || parseInt($('sel-size').value, 10) || 19;
     komi = km != null ? km : parseFloat($('inp-komi').value) || 7.5;
     var hcap = parseInt($('sel-handicap') ? $('sel-handicap').value : '0', 10) || 0;
@@ -877,7 +966,7 @@
       setup: setup, comments: {}
     };
     var existing = Ku.get(currentKifuId);
-    var baseName = existing ? existing.name : ((hcap >= 2 ? ('让 ' + hcap + ' 子局 ') : '对局 ') + new Date().toLocaleString('zh-CN', { hour12: false }));
+    var baseName = existing ? existing.name : ((hcap >= 2 ? ('让 ' + hcap + ' 子局 ') : (selfStudy ? '自己复盘 ' : '对局 ')) + new Date().toLocaleString('zh-CN', { hour12: false }));
     // 名称末尾的结果后缀随 gameResult 更新（悔棋/改结果时不会叠两遍）
     baseName = baseName.replace(/ · (黑中盘胜|白中盘胜|和棋)$/, '');
     var kifu = {
@@ -895,9 +984,11 @@
     var k = Ku.get(id);
     if (!k) return;
     if (trial) exitKifuTrial(true);
+    if (selfStudy) { selfStudy = false; updateSelfUI(); }
     if (deepOn) stopDeep(false);
     tsumegoStopStream(); tsumegoCalcOn = false;
     tsumego = null;
+    updateSelfUI();
     currentKifuId = k.id;
     // 黑白双方名字：优先用棋谱记录里的 black/white（来自 SGF PB/PW），旧棋谱缺字段时从 sgf 现场解析
     var kb = k.black || '', kw = k.white || '';
@@ -974,11 +1065,13 @@
     return v;
   }
   function ctxForAnalysis(color) {
+    // 自己复盘 / 复盘浏览：分析的是「当前显示局面」（翻到第 N 手时只含前 N 手），不能直接用完整 engine.moves
+    var vb = (selfStudy || viewIdx >= 0) ? viewBoard() : engine;
     return {
       size: size, komi: komi, rules: 'Chinese',
-      moves: engine.moves.filter(function (m) { return !m.pass; }).map(function (m) { return { x: m.x, y: m.y, color: m.color }; }),
+      moves: (vb.moves || []).filter(function (m) { return !m.pass && m.x >= 0 && m.y >= 0; }).map(function (m) { return { x: m.x, y: m.y, color: m.color }; }),
       initialStones: setupStones(),
-      color: color || engine.currentColor,
+      color: color || vb.currentColor,
       level: parseInt($('rng-level').value, 10),
       maxVisits: getVisits(),
       waitMs: 45000   // 兜底；正常算力下达到 maxVisits 即落子，不会等满
@@ -1075,7 +1168,9 @@
         draw();
         var vb = viewBoard();
         var who = vb.currentColor === 1 ? '黑' : '白';
-        var where = viewIdx >= 0 ? ('复盘第 ' + viewIdx + ' 手后的局面') : '实时局面';
+        var where = selfStudy
+          ? ('自己复盘' + (viewIdx >= allMoves.length || viewIdx < 0 ? '最新（共 ' + allMoves.length + ' 手）' : '第 ' + viewIdx + ' 手后'))
+          : (viewIdx >= 0 ? ('复盘第 ' + viewIdx + ' 手后的局面') : '实时局面');
         $('analysis-text').textContent = where + ' · ' + who + '方行棋 · ' + describeCandidates(res) +
           '\n棋盘上带序号的圆点是可选候选点（1 最强）；点圆点或下方候选行，看该点的后续下法。';
         Viz.candidates($('cand-list'), res, size, pickCandidate, selectedCand);
@@ -1190,7 +1285,7 @@
     var coord = c.x >= 0 ? (LETTERS[c.x] + (size - c.y)) : '停一手';
     var wr = c.winrate != null ? (c.winrate * 100).toFixed(1) + '%' : '—';
     var lead = c.scoreLead != null ? ('，领先 ' + (c.scoreLead >= 0 ? '+' : '') + c.scoreLead.toFixed(1) + ' 目') : '';
-    $('analysis-text').textContent = providerLabel() + '研究中（' + (viewIdx >= 0 ? '第 ' + viewIdx + ' 手后' : '实时') +
+    $('analysis-text').textContent = providerLabel() + '研究中（' + (selfStudy ? '自己复盘·' + (viewIdx >= allMoves.length || viewIdx < 0 ? '最新' : '第 ' + viewIdx + ' 手后') : (viewIdx >= 0 ? '第 ' + viewIdx + ' 手后' : '实时')) +
       ' · ' + who + '方行棋）· 已计算 ' + (c.visits || 0) + ' 次访问 · 最佳 ' + coord + '，胜率 ' + wr + lead +
       '\n不限时间/访问，持续研究中；翻页或点「停止研究」结束。';
     // 候选列表：顺序未变时原地更新数字（不重建 DOM，避免流更新打断点击）
@@ -1381,7 +1476,8 @@
 
     function runReview() {
     // 复盘必须在实时模式（完整 engine）上逐手推进，先归位
-    if (viewIdx >= 0) gotoMove(-1);
+    // （自己复盘时 engine 就是完整棋谱，viewIdx=总手数 留在最新一手即可，不要置 -1 破坏「最新」语义）
+    if (viewIdx >= 0 && !selfStudy) gotoMove(-1);
     switchTab('kifu'); // 分析结果 / 问题手列表都在棋谱页顶部，切过去才看得到
     var n = seq.length; // 整局所有着法，不再截断
     var startedAt = Date.now();
@@ -1684,6 +1780,16 @@
   bind('btn-undo', function () {
     if (trial) { trialUndo(); return; }
     if (tsumego) { tsumegoUndo(); return; }
+    if (selfStudy) {
+      // 自研：悔棋 = 删掉自己复盘着法的最后一手（与棋谱「悔棋」一致）
+      if (busy) { toast('引擎思考中，请稍候'); return; }
+      if (!allMoves.length) { toast('还没有落子，无可悔棋'); return; }
+      engine.undo(); allMoves.pop(); viewIdx = allMoves.length;
+      showHints = []; clearVariation(); analysisSeq++;
+      refreshUI();
+      scheduleAutoReview();
+      return;
+    }
     if (viewIdx >= 0) gotoMove(-1);
     if (gameEnded) { gameEnded = false; gameResult = ''; }
     engine.undo(); showHints = []; refreshUI(); saveCurrent();
@@ -1691,6 +1797,16 @@
   bind('btn-pass', function () {
     if (trial) { trialPass(); return; }
     if (tsumego) { toast('死活题模式不支持停一手；可用「死活题」页签的「悔棋 / 重来 / 退出试下」', 2400); return; }
+    if (selfStudy) {
+      if (busy) { toast('引擎思考中，请稍候'); return; }
+      engine.pass();
+      allMoves.push({ x: -1, y: -1, color: engine.moves[engine.moves.length - 1].color, pass: true });
+      viewIdx = allMoves.length; gameResult = '';
+      showHints = []; clearVariation(); analysisSeq++;
+      refreshUI(); scheduleAutoReview();
+      toast('已停一手（记入棋谱，可悔棋撤销）', 1800);
+      return;
+    }
     if (gameEnded) { toast('本局已结束，点「新局」开始下一局'); return; }
     if (viewIdx >= 0) gotoMove(-1);
     engine.pass(); showHints = []; refreshUI(); saveCurrent();
@@ -1716,13 +1832,28 @@
   });
   bind('btn-zhizi', function () { toggleDeep(); });
   // 棋谱导航
-  bind('nav-first', function () { gotoMove(0); });
-  bind('nav-prev', function () { gotoMove((viewIdx < 0 ? allMoves.length : viewIdx) - 1); });
-  bind('nav-next', function () { gotoMove((viewIdx < 0 ? allMoves.length : viewIdx) + 1); });
+  // 自己复盘：自己就是棋谱，翻手走 gotoMove（与点 SGF 棋盘完全同一套）；空盘时第一手/上一手/下一手给出提示
+  bind('nav-first', function () {
+    if (selfStudy && !allMoves.length) { toast('自己复盘：先在棋盘上点第一手', 2000); return; }
+    gotoMove(0);
+  });
+  bind('nav-prev', function () {
+    if (selfStudy && !allMoves.length) { toast('还没有落子', 1800); return; }
+    gotoMove((viewIdx < 0 ? allMoves.length : viewIdx) - 1);
+  });
+  bind('nav-next', function () {
+    if (selfStudy && !allMoves.length) { toast('还没有落子', 1800); return; }
+    gotoMove((viewIdx < 0 ? allMoves.length : viewIdx) + 1);
+  });
   bind('nav-last', function () { gotoMove(allMoves.length); });
-  bind('nav-live', function () { if (trial) { exitKifuTrial(); return; } gotoMove(-1); });
+  bind('nav-live', function () {
+    if (trial) { exitKifuTrial(); return; }
+    gotoMove(selfStudy ? allMoves.length : -1); // 自己复盘：回到最新一手（不是实时对弈）
+  });
   bind('nav-here', function () { analyzeHere(); });
   bind('btn-autohint', function () { setAutoHint(!autoHint); });
+  if ($('btn-selfstudy')) bind('btn-selfstudy', function () { if (selfStudy) selfStudyExit(); else selfStudyEnter(); });
+  if ($('btn-selfstudy-exit')) bind('btn-selfstudy-exit', function () { selfStudyExit(); });
   bind('btn-last5', function () { setShowLast5(!showLast5); });
   bind('btn-truenext', function () {
     showTrueNext = !showTrueNext;
@@ -2050,6 +2181,7 @@
   function loadTsumego(problem) {
     if (!problem || !window.Tsumego) return;
     if (trial) exitKifuTrial(true);
+    if (selfStudy) selfStudyExit();
     if (deepOn) stopDeep(false);
     if (busy) { toast('引擎思考中，请稍候再载入'); return; }
     tsumegoStopStream(); tsumegoCalcOn = false;
@@ -3022,6 +3154,7 @@
     autoHint = true;
     try { autoHint = localStorage.getItem(AUTO_HINT_KEY) !== '0'; } catch (e) {}
     updateAutoHintBtn();
+    updateSelfUI();
     showLast5 = false;
     try { showLast5 = localStorage.getItem(LAST5_KEY) === '1'; } catch (e) {}
     updateLast5Btn();
@@ -3101,6 +3234,12 @@
     startKifuTrial: startKifuTrial, exitKifuTrial: exitKifuTrial, toggleTrialAi: toggleTrialAi,
     trialHint: trialHint, trialUndo: trialUndo, trialRestart: trialRestart, trialPass: trialPass,
     trialPlay: function (x, y) { trialTap({ x: x, y: y }); },
+    // 自己复盘（没有 SGF 棋谱时自己在棋盘落子形成棋谱）
+    selfEnter: selfStudyEnter, selfExit: selfStudyExit,
+    selfPlay: function (x, y) { selfTap({ x: x, y: y }); },
+    selfUndo: function () { $('btn-undo').click(); },
+    selfPass: function () { $('btn-pass').click(); },
+    selfState: function () { return { active: selfStudy, moves: allMoves.length, viewIdx: viewIdx, toMove: engine.currentColor, size: size, busy: busy }; },
     hoverState: function () {
       return { hover: hoverXY, pv: pvMoves.slice(), selectedCand: selectedCand, hints: showHints.slice(0, 5).map(function (h) { return { x: h.x, y: h.y, pv: (h.pv || []).slice(0, 4) }; }) };
     },
@@ -3126,6 +3265,7 @@
         : null;
       return {
         size: size, komi: komi, rules: 'Chinese',
+        selfStudy: selfStudy,
         live: viewIdx < 0, viewIdx: viewIdx, totalMoves: allMoves.length,
         moveNumber: viewIdx < 0 ? engine.moves.length : viewIdx,
         moves: moves,
