@@ -291,3 +291,44 @@ canvas { display: block; width: 100%; height: auto; touch-action: manipulation; 
 #analysis-text { font-family: var(--serif); font-size: 12.5px; line-height: 1.78; color: #3f4650; letter-spacing: .012em; }
 #trial-analysis, #tsu-analysis, #plan-out { font-family: var(--serif); letter-spacing: .012em; }
 .trial-panel .trial-analysis { font-family: var(--serif); font-size: 12px; line-height: 1.75; color: #3f4650; }
+
+/* ===================== 同步自 weiqi v1.31：超级鹰眼 / 弈客直播 / 图片识别升级 ===================== */
+/* 超级鹰眼：损失柱状图与切换 */
+.eagle-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.loss-tabs { display: flex; gap: 8px; flex-shrink: 0; }
+.loss-tab { padding: 2px 6px; border-radius: 4px; border: 1px solid transparent; font-size: 11px; color: var(--muted); background: transparent; cursor: pointer; }
+.loss-tab.on { color: var(--primary); border-color: var(--primary); background: rgba(43,108,255,.07); font-weight: 600; }
+.loss-chart { display: block; width: 100%; height: 112px; margin-top: 6px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; background: rgba(128,128,128,.04); }
+.loss-charts .loss-seg-title { font-size: 11px; color: var(--muted); margin: 8px 0 2px; }
+.loss-charts .loss-seg-title:first-child { margin-top: 2px; }
+.loss-charts .loss-chart { margin-top: 0; }
+/* 超级鹰眼空态 */
+.eagle-empty { margin: 6px 0 2px; padding: 12px 10px; text-align: center; border: 1px dashed var(--border); border-radius: 8px; }
+.eagle-empty .btn { display: inline-block; }
+.code, code { font-family: Consolas, "Courier New", monospace; font-size: 11px; word-break: break-all; }
+/* 弈客直播列表 */
+.yike-list { max-height: 280px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; margin-top: 6px; }
+.yike-item { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.yike-item:last-child { border-bottom: none; }
+.yike-item:hover { background: #f5f7fa; }
+.yk-main { flex: 1; min-width: 0; }
+.yk-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yk-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yk-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(128,128,128,.14); color: var(--muted); flex-shrink: 0; }
+.yk-tag.on { background: #e8f8ef; color: #1a7f4b; font-weight: 600; }
+#yike-sec { flex: 0 0 64px !important; width: 64px !important; margin-bottom: 0 !important; }
+/* 识别预览：网格微调按钮 */
+.grid-nudge { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.grid-nudge .nav-btn { padding: 3px 9px; font-size: 13px; }
+/* 裁剪棋盘（上传识谱） */
+.crop-box { max-width: 560px; max-height: 94vh; overflow-y: auto; }
+.crop-stage { position: relative; width: 100%; margin: 8px 0; background: #111; border-radius: 8px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.crop-stage canvas { display: block; width: 100%; height: auto; pointer-events: none; }
+.crop-rect { position: absolute; border: 2px solid #4caf50; box-sizing: border-box; box-shadow: 0 0 0 9999px rgba(0,0,0,.45); cursor: move; touch-action: none; }
+.crop-handle { position: absolute; width: 24px; height: 24px; background: #4caf50; border: 2px solid #fff; border-radius: 50%; box-sizing: border-box; }
+.crop-handle[data-h="tl"] { left: -12px; top: -12px; cursor: nwse-resize; }
+.crop-handle[data-h="tr"] { right: -12px; top: -12px; cursor: nesw-resize; }
+.crop-handle[data-h="br"] { right: -12px; bottom: -12px; cursor: nwse-resize; }
+.crop-handle[data-h="bl"] { left: -12px; bottom: -12px; cursor: nesw-resize; }
+#crop-status { margin: 4px 0; word-break: break-all; }
+.scan-bad { color: #c62828; font-weight: 600; }

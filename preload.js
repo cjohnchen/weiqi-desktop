@@ -58,6 +58,9 @@ contextBridge.exposeInMainWorld('WeiqiDesktop', {
     onStreamUpdate: subscribe(streamListeners),
     onStreamDone: subscribe(streamDoneListeners)
   },
+  // 弈客直播（主进程带签名头请求，绕开浏览器 CORS/自定义头限制）
+  yikeList: () => ipcRenderer.invoke('yike:list'),
+  yikeGet: (url) => ipcRenderer.invoke('yike:get', url),
   httpGet: (url) => ipcRenderer.invoke('http:get', url),
   readResource: (rel) => ipcRenderer.invoke('fs:readResource', rel),
   llm: {
@@ -103,6 +106,20 @@ contextBridge.exposeInMainWorld('WzHttp', {
       })
       .catch((e) => {
         deliverFoxCallback(cb, JSON.stringify({ result: -1, resultstr: '网络请求失败：' + ((e && e.message) || e) }));
+      });
+  },
+  // 表单 POST（图片识谱上传用）：(url, body, cb) → cb(响应文本)
+  post: (url, body, cb) => {
+    ipcRenderer
+      .invoke('http:post', url, body)
+      .then((res) => {
+        const text = res && res.ok
+          ? res.body
+          : JSON.stringify({ __error: (res && res.error) || ('HTTP ' + ((res && res.status) || '?')) });
+        deliverFoxCallback(cb, text);
+      })
+      .catch((e) => {
+        deliverFoxCallback(cb, JSON.stringify({ __error: '网络请求失败：' + ((e && e.message) || e) }));
       });
   }
 });

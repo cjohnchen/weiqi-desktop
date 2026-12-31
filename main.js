@@ -778,6 +778,80 @@ function registerIpc() {
       return { ok: false, error: String((e && e.message) || e), body: JSON.stringify({ result: -1, resultstr: '网络请求失败：' + ((e && e.message) || e) }) };
     }
   });
+  // ---------- 弈客直播（签名列表接口 + 单房间 SGF）----------
+  // 弈客列表签名（取自 home.yikeweiqi.com 前端 bundle）：CheckSum = SHA1(appSecret + Nonce + CurTime)，
+  // 请求头大小写敏感（AppKey/CurTime/CheckSum/Nonce/version/usertoken/Platform=H5），并需带 Origin/Referer。
+  const yikeCrypto = require('crypto');
+  const YIKE_APP_KEY = '3396jtzhK57XhJom';
+  const YIKE_APP_SECRET = 'hfdSXRKm0DQyLmNXmNCNkZpjy2o5q1Hk';
+  function httpsGetRaw(url, headers) {
+    return new Promise((resolve, reject) => {
+      let u;
+      try { u = new URL(url); } catch (e) { reject(new Error('地址无效')); return; }
+      if (u.protocol !== 'https:') { reject(new Error('只允许 https')); return; }
+      const req = require('https').get({ hostname: u.hostname, path: u.pathname + u.search, headers: headers || {} }, (res) => {
+        let buf = '';
+        res.setEncoding('utf8');
+        res.on('data', (d) => { buf += d; });
+        res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, body: buf }));
+      });
+      req.on('error', (e) => reject(e));
+      req.setTimeout(15000, () => { try { req.destroy(); } catch (e) {} reject(new Error('请求超时')); });
+    });
+  }
+  ipcMain.handle('yike:list', async () => {
+    try {
+      const nonce = Math.floor(Math.random() * 1e8);
+      const curTime = Date.now();
+      const checksum = yikeCrypto.createHash('sha1').update(YIKE_APP_SECRET + nonce + curTime).digest('hex');
+      const headers = {
+        AppKey: YIKE_APP_KEY, CurTime: curTime, CheckSum: checksum, Nonce: nonce,
+        version: 96813, usertoken: '-1', Platform: 'H5',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',
+        Origin: 'https://home.yikeweiqi.com', Referer: 'https://home.yikeweiqi.com/',
+        Accept: 'application/json, text/plain, */*'
+      };
+      const resp = await httpsGetRaw('https://api.yikeweiqi.com/v2/golive/list?p=1&since=0&official=1&version=2&usertoken=-1', headers);
+      if (!resp.ok) return { ok: false, error: '弈客列表接口 HTTP ' + resp.status };
+      let d;
+      try { d = JSON.parse(resp.body); } catch (e) { return { ok: false, error: '弈客列表返回非 JSON' }; }
+      if (!d || d.Status !== 1200) return { ok: false, error: (d && d.Message) || ('列表状态 ' + (d && d.Status)) };
+      const list = ((d.Result && d.Result.list) || []).map((x) => ({
+        id: String(x.Id), name: x.GameName || '', black: x.BlackName || '', white: x.WhiteName || '',
+        hands: x.HandsCount || 0, status: x.Status, version: x.Version
+      }));
+      return { ok: true, list };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  });
+  ipcMain.handle('yike:get', async (event, url) => {
+    try {
+      const u = String(url || '');
+      if (!/^https:\/\/api\.yikeweiqi\.com\/golive\/dtl\?/i.test(u)) return { ok: false, error: '只允许访问弈客直播接口' };
+      return await httpsGetRaw(u, {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120',
+        Referer: 'https://home.yikeweiqi.com/', Accept: 'application/json, text/plain, */*'
+      });
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  });
+  // 图片识谱上传（crazy-sensei，与智子 Kifu Snap 同一接口）：只允许该域名
+  ipcMain.handle('http:post', async (event, url, body) => {
+    try {
+      const u = String(url || '');
+      if (!/^https:\/\/www\.crazy-sensei\.com\//i.test(u)) return { ok: false, error: '只允许上传到识谱服务' };
+      const resp = await fetch(u, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Mozilla/5.0 WeiqiAssistant/2.0' },
+        body: String(body || '')
+      });
+      return { ok: resp.ok, status: resp.status, body: await resp.text() };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  });
   ipcMain.handle('fs:readResource', (event, rel) => {
     try {
       const target = path.resolve(RENDERER, String(rel || ''));
