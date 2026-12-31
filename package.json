@@ -1,7 +1,7 @@
 {
   "name": "weiqi-assistant-desktop",
   "productName": "WeiqiAssistant",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "围棋助手 Windows 版：weiiqi H5 界面 + 本地 KataGo + 智子云 + AI 老师",
   "main": "main.js",
   "private": true,
