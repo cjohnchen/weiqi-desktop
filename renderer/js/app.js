@@ -97,7 +97,10 @@
   // ---------- 棋盘渲染 ----------
   function resizeCanvas() {
     var wrap = canvas.parentElement;
-    var w = Math.max(280, Math.min(wrap.clientWidth, 720));
+    // 按窗口可用高度收一收棋盘（给上方棋手条、下方图例条与状态栏留位置），避免高窗口下「问题手 · 清除」图例被挤出窗口底边看不见
+    var vh = window.innerHeight || 0;
+    var maxByHeight = vh > 0 ? Math.max(280, vh - 160) : 720;
+    var w = Math.max(280, Math.min(wrap.clientWidth, 720, maxByHeight));
     var dpr = window.devicePixelRatio || 1;
     // 固定至少 2x 超采样：棋盘木纹、格线、坐标、棋子（含贝壳纹与反光点）在高分屏/普通屏都更清晰锐利
     var ss = Math.max(dpr, 2);
@@ -3139,13 +3142,19 @@
     toast('已停止弈客直播同步');
   });
 
-  bind('btn-clearheat', function () {
+  function clearHeatMarks(from_panel) {
     // 只清除棋盘上的问题手标记（热力圈）：鹰眼逐手数据、柱状图、胜率曲线、失误排行全部保留，方便继续点柱研究。
     // 之后再跑一遍鹰眼（或载入新棋谱）会重新把标记显示出来。
+    if (!badMoves.length || heatHidden) {
+      if (from_panel) toast(badMoves.length ? '棋盘上的问题手圈已清除' : '棋盘上当前没有问题手圈（跑完鹰眼 / 热力图后才会出现）', 1800);
+      return;
+    }
     heatHidden = true;
     Viz.clearHeat($('heat-layer')); $('heat-legend').style.display = 'none';
     toast('已清除棋盘上的问题手标记（鹰眼柱状图保留）', 2000);
-  });
+  }
+  bind('btn-clearheat', function () { clearHeatMarks(false); });
+  bind('btn-clearheat2', function () { clearHeatMarks(true); });
 
   // ---------- 野狐抓谱 ----------
   bind('btn-fox', function () {

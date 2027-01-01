@@ -40,8 +40,8 @@
         </div>
         <div class="heat-legend" id="heat-legend" style="display:none">
           <span>问题手 · 点棋盘圈研究</span>
-          <i class="lg c0"></i>轻<i class="lg c1"></i>中<i class="lg c2"></i>重<i class="lg c3"></i>
-          <button id="btn-clearheat" class="link">清除</button>
+          <i class="lg c0"></i>轻<i class="lg c1"></i>中<i class="lg c2"></i>重<i class="lg c3"></i>当前手
+          <button id="btn-clearheat" class="link" title="只隐藏棋盘上的问题手圈，鹰眼柱状图与排行保留">清除棋盘圈</button>
         </div>
         <div class="statusbar">
           <span id="turn-info">黑方行棋</span>
@@ -196,6 +196,7 @@
                 <span class="loss-tabs">
                   <button id="btn-loss-win" class="link loss-tab on" title="按胜率损失百分点显示">胜率损失</button>
                   <button id="btn-loss-score" class="link loss-tab" title="按目数损失显示">目数损失</button>
+                  <button id="btn-clearheat2" class="link heat-clear-btn" title="只隐藏棋盘上的问题手圈，鹰眼柱状图与排行保留">清除棋盘圈</button>
                 </span>
               </div>
               <div id="eagle-empty" class="eagle-empty">

@@ -37,6 +37,17 @@ canvas { display: block; width: 100%; height: auto; touch-action: manipulation; 
 #board { background: #c9953f; border-radius: 6px; box-shadow: 0 0 0 4px #7f4a22, 0 0 0 6px #4a2812, 0 10px 22px rgba(60,30,10,.30), 0 2px 4px rgba(0,0,0,.18); }
 /* 热力层必须绝对定位叠在棋盘上，且背景透明 */
 .heat-layer { position: absolute; top: 0; left: 0; background: transparent !important; pointer-events: none; z-index: 2; border-radius: 6px; }
+/* 棋盘下方「问题手」图例条：跑完鹰眼 / 热力图后有失误手才显示；「清除棋盘圈」只隐藏棋盘上的圈，柱状图/排行保留 */
+.heat-legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: center;
+  max-width: 100%; margin-top: 4px; padding: 3px 12px; background: var(--card); border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); font-size: 12px; color: var(--text); }
+.heat-legend .lg { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-left: 4px; flex: none; }
+.heat-legend .lg.c0 { background: #f1c40f; }
+.heat-legend .lg.c1 { background: #e67e22; }
+.heat-legend .lg.c2 { background: #c0392b; }
+.heat-legend .lg.c3 { background: #2b6cff; }
+.heat-legend button.link { margin-left: 6px; padding: 1px 9px; border: 1px solid var(--primary); border-radius: 10px; font-weight: 600; }
+.eagle-title .heat-clear-btn { padding: 2px 8px; border: 1px solid var(--primary); border-radius: 4px; font-size: 11px; font-weight: 600; flex-shrink: 0; }
 .hint-layer { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 3; }
 .statusbar { width: 100%; max-width: 560px; display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 4px; }
 

@@ -23,7 +23,7 @@ async function main() {
     overwrite: true,
     icon: path.join(ROOT, 'tools', 'icon.ico'),
     electronZipDir: ZIP_DIR,
-    appVersion: '2.1.1',
+    appVersion: '2.1.2',
     appCopyright: 'Weiqi Assistant Windows 2.0 - based on cjohnchen/weiqi (v1.31)',
     executableName: 'WeiqiAssistant',
     win32metadata: {
